@@ -310,6 +310,13 @@ def select_solar_calendar_date(solar_date):
 
 def select_lunar_calendar_day(lunar_day):
   st.session_state.lunar_calendar_selected_day = lunar_day
+  st.session_state.lunar_calendar_day_dropdown = lunar_day
+
+
+def sync_lunar_calendar_day():
+  st.session_state.lunar_calendar_selected_day = (
+      st.session_state.lunar_calendar_day_dropdown
+  )
 
 
 def render_date_conversion(
@@ -1163,13 +1170,20 @@ if app_mode == "一、 萬年曆與個人提醒":
     ):
       st.session_state.lunar_calendar_selected_day = default_lunar_day
     selected_lunar_day = st.session_state.lunar_calendar_selected_day
+    st.session_state.lunar_calendar_day_dropdown = selected_lunar_day
     selected_solar_date = lunar_month_solar_dates[selected_lunar_day - 1]
+    lunar_month_label = (
+        f"閏{month_cn[lunar_month - 1]}月"
+        if is_leap_month
+        else f"{month_cn[lunar_month - 1]}月"
+    )
 
     date_heading, today_button = st.columns([4, 1])
     with date_heading:
       st.markdown(
           f"<h2 style='text-align:center; margin-bottom:0.5rem'>"
-          f"{format_solar_date(selected_solar_date)}</h2>",
+          f"{format_roc_year(lunar_year)}{lunar_month_label}"
+          f"{get_lunar_day_label(selected_lunar_day)}日</h2>",
           unsafe_allow_html=True,
       )
     with today_button:
@@ -1179,6 +1193,7 @@ if app_mode == "一、 萬年曆與個人提醒":
         )
         st.session_state.lunar_calendar_month = today_lunar_month
         st.session_state.lunar_calendar_selected_day = today_lunar_day
+        st.session_state.lunar_calendar_day_dropdown = today_lunar_day
         st.rerun()
 
     st.session_state.setdefault("calendar_text_zoom", 1.0)
@@ -1212,7 +1227,8 @@ if app_mode == "一、 萬年曆與個人提醒":
             "選擇農曆日期",
             options=range(1, len(lunar_month_solar_dates) + 1),
             format_func=lambda day: f"{get_lunar_day_label(day)}日",
-            key="lunar_calendar_selected_day",
+            key="lunar_calendar_day_dropdown",
+            on_change=sync_lunar_calendar_day,
             label_visibility="collapsed",
         )
 
