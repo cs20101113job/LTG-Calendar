@@ -270,6 +270,37 @@ def get_solar_term(day_obj):
   return SOLAR_TERMS[day_obj.getJieQi()]
 
 
+def get_lunar_month_solar_dates(lunar_year, lunar_month_value):
+  lunar_month = abs(lunar_month_value)
+  is_leap_month = lunar_month_value < 0
+  expected_lunar_month = -lunar_month if is_leap_month else lunar_month
+  first_day_obj = sxtwl.fromLunar(lunar_year, lunar_month, 1, is_leap_month)
+  if (
+      first_day_obj.getLunarYear(),
+      first_day_obj.getLunarMonth(),
+      first_day_obj.getLunarDay(),
+  ) != (lunar_year, expected_lunar_month, 1):
+    raise ValueError("所選農曆月份不存在，請確認年份與月份。")
+
+  first_solar_date = date(
+      first_day_obj.getSolarYear(),
+      first_day_obj.getSolarMonth(),
+      first_day_obj.getSolarDay(),
+  )
+  solar_dates = []
+  for lunar_day in range(1, 31):
+    solar_date = first_solar_date + datetime.timedelta(days=lunar_day - 1)
+    day_obj = sxtwl.fromSolar(solar_date.year, solar_date.month, solar_date.day)
+    if (
+        day_obj.getLunarYear(),
+        day_obj.getLunarMonth(),
+        day_obj.getLunarDay(),
+    ) != (lunar_year, expected_lunar_month, lunar_day):
+      break
+    solar_dates.append(solar_date)
+  return solar_dates
+
+
 def render_date_conversion(
     day_obj, selected_date, today, has_birth_time, birth_hour, results_key
 ):
@@ -779,7 +810,8 @@ if app_mode == "一、 萬年曆與個人提醒":
           from {{ transform: translateX(0); }}
           to {{ transform: translateX(-50%); }}
         }}
-        .st-key-calendar_event_ticker {{
+        .st-key-calendar_event_ticker,
+        .st-key-lunar_calendar_event_ticker {{
           overflow: hidden;
           margin: 0.5rem 0;
           padding: 0.65rem 0;
@@ -791,86 +823,103 @@ if app_mode == "一、 萬年曆與個人提醒":
           line-height: 1.6;
         }}
         /* # 5 跑馬燈文字垂直置中，避免貼近背景邊緣而被裁切 */
-        .st-key-calendar_event_ticker [data-testid="stMarkdownContainer"] {{
+        .st-key-calendar_event_ticker [data-testid="stMarkdownContainer"],
+        .st-key-lunar_calendar_event_ticker [data-testid="stMarkdownContainer"] {{
           display: flex;
           align-items: center;
           min-height: 2.6em;
         }}
         /* # *6 微調跑馬燈文字位置，避免視覺上偏低 */
-        .st-key-calendar_event_ticker .event-marquee-track span {{
+        .st-key-calendar_event_ticker .event-marquee-track span,
+        .st-key-lunar_calendar_event_ticker .event-marquee-track span {{
           position: relative;
           top: -7px;
         }}
-        .st-key-calendar_event_ticker .event-marquee-track {{
+        .st-key-calendar_event_ticker .event-marquee-track,
+        .st-key-lunar_calendar_event_ticker .event-marquee-track {{
           display: flex;
           align-items: center;
           width: max-content;
           min-height: 100%;
           animation: calendar-event-scroll 16s linear infinite;
         }}
-        .st-key-calendar_event_ticker .event-marquee-track span {{
+        .st-key-calendar_event_ticker .event-marquee-track span,
+        .st-key-lunar_calendar_event_ticker .event-marquee-track span {{
           flex: 0 0 auto;
           display: block;
           padding-right: 2rem;
           line-height: 1.6;
         }}
         @media (prefers-reduced-motion: reduce) {{
-          .st-key-calendar_event_ticker .event-marquee-track {{
+          .st-key-calendar_event_ticker .event-marquee-track,
+          .st-key-lunar_calendar_event_ticker .event-marquee-track {{
             animation: none;
           }}
         }}
         @media (max-width: 768px) {{
-          .st-key-calendar_controls [data-testid="stHorizontalBlock"] {{
+          .st-key-calendar_controls [data-testid="stHorizontalBlock"],
+          .st-key-lunar_calendar_controls [data-testid="stHorizontalBlock"] {{
             flex-wrap: nowrap !important;
             gap: 0.35rem !important;
           }}
-          .st-key-calendar_controls [data-testid="stColumn"] {{
+          .st-key-calendar_controls [data-testid="stColumn"],
+          .st-key-lunar_calendar_controls [data-testid="stColumn"] {{
             flex: 1 1 0% !important;
             width: 0 !important;
             min-width: 0 !important;
             padding: 0 !important;
           }}
-          .st-key-calendar_month_grid [data-testid="stVerticalBlock"] {{
+          .st-key-calendar_month_grid [data-testid="stVerticalBlock"],
+          .st-key-lunar_calendar_month_grid [data-testid="stVerticalBlock"] {{
             gap: 0.12rem !important;
           }}
-          .st-key-calendar_month_grid [data-testid="stHorizontalBlock"] {{
+          .st-key-calendar_month_grid [data-testid="stHorizontalBlock"],
+          .st-key-lunar_calendar_month_grid [data-testid="stHorizontalBlock"] {{
             flex-wrap: nowrap !important;
             gap: 0.08rem !important;
           }}
-          .st-key-calendar_month_grid [data-testid="stColumn"] {{
+          .st-key-calendar_month_grid [data-testid="stColumn"],
+          .st-key-lunar_calendar_month_grid [data-testid="stColumn"] {{
             flex: 1 1 0% !important;
             width: 0 !important;
             min-width: 0 !important;
             padding: 0 !important;
           }}
-          .st-key-calendar_month_grid button {{
+          .st-key-calendar_month_grid button,
+          .st-key-lunar_calendar_month_grid button {{
             min-height: {1.2 * calendar_text_zoom:.2f}rem !important;
             height: {1.2 * calendar_text_zoom:.2f}rem !important;
             padding: 0 !important;
             font-size: {0.65 * calendar_text_zoom:.2f}rem !important;
             line-height: 1 !important;
           }}
-          .st-key-calendar_month_grid [data-testid="stMarkdownContainer"] p {{
+          .st-key-calendar_month_grid [data-testid="stMarkdownContainer"] p,
+          .st-key-lunar_calendar_month_grid [data-testid="stMarkdownContainer"] p {{
             margin: 0 !important;
             padding: 0 !important;
             font-size: {0.55 * calendar_text_zoom:.2f}rem !important;
             line-height: {0.75 * calendar_text_zoom:.2f}rem !important;
           }}
-          .st-key-calendar_month_grid [data-testid="stMarkdownContainer"] {{
+          .st-key-calendar_month_grid [data-testid="stMarkdownContainer"],
+          .st-key-lunar_calendar_month_grid [data-testid="stMarkdownContainer"] {{
             overflow: visible;
           }}
-          .st-key-calendar_month_grid [data-testid="stMarkdownContainer"] div {{
+          .st-key-calendar_month_grid [data-testid="stMarkdownContainer"] div,
+          .st-key-lunar_calendar_month_grid [data-testid="stMarkdownContainer"] div {{
             white-space: normal;
             overflow: visible;
             overflow-wrap: anywhere;
           }}
-          .st-key-calendar_month_grid .lunar-label {{
+          .st-key-calendar_month_grid .lunar-label,
+          .st-key-lunar_calendar_month_grid .solar-date-label {{
             font-size: {0.55 * calendar_text_zoom:.2f}rem !important;
             line-height: {0.75 * calendar_text_zoom:.2f}rem !important;
             overflow-wrap: normal !important;
             word-break: keep-all;
           }}
-          .st-key-calendar_month_grid .event-label {{
+          .st-key-calendar_month_grid .event-label,
+          .st-key-lunar_calendar_month_grid .event-label,
+          .st-key-lunar_calendar_month_grid .solar-term-label {{
             font-size: {0.5 * calendar_text_zoom:.2f}rem !important;
             line-height: {0.65 * calendar_text_zoom:.2f}rem !important;
             white-space: nowrap !important;
@@ -1023,21 +1072,16 @@ if app_mode == "一、 萬年曆與個人提醒":
 
   with tab2:
     st.subheader("1. 農曆日期查詢")
-    lunar_year_col, lunar_month_col, lunar_day_col = st.columns(3)
-    with lunar_year_col:
-      lunar_year = st.number_input(
-          "農曆年份（西元）",
-          min_value=1911,
-          max_value=MAX_CALENDAR_YEAR,
-          value=today.year,
-          step=1,
-          format="%d",
-          key="lunar_lookup_year",
-      )
-    run_month = sxtwl.getRunMonth(lunar_year)
-    lunar_month_options = list(range(1, 13))
-    if run_month:
-      lunar_month_options.insert(run_month, -run_month)
+    today_lunar_obj = sxtwl.fromSolar(today.year, today.month, today.day)
+    today_lunar_year = today_lunar_obj.getLunarYear()
+    today_lunar_month = today_lunar_obj.getLunarMonth()
+    today_lunar_day = today_lunar_obj.getLunarDay()
+    st.session_state.setdefault(
+        "lunar_calendar_roc_year", today_lunar_year - ROC_YEAR_OFFSET
+    )
+    lunar_roc_year = st.session_state.lunar_calendar_roc_year
+    lunar_year = solar_year_from_roc_year(lunar_roc_year)
+
     month_cn = [
         "正",
         "二",
@@ -1052,26 +1096,202 @@ if app_mode == "一、 萬年曆與個人提醒":
         "冬",
         "臘",
     ]
-    with lunar_month_col:
-      lunar_month_value = st.selectbox(
-          "農曆月份",
-          options=lunar_month_options,
-          format_func=lambda month: (
-              f"閏{month_cn[abs(month) - 1]}月"
-              if month < 0
-              else f"{month_cn[month - 1]}月"
-          ),
-          key="lunar_lookup_month",
-      )
+    run_month = sxtwl.getRunMonth(lunar_year)
+    lunar_month_options = list(range(1, 13))
+    if run_month:
+      lunar_month_options.insert(run_month, -run_month)
+    default_lunar_month = (
+        today_lunar_month if lunar_year == today_lunar_year else 1
+    )
+    if (
+        st.session_state.get("lunar_calendar_month")
+        not in lunar_month_options
+    ):
+      st.session_state.lunar_calendar_month = default_lunar_month
+    lunar_month_value = st.session_state.lunar_calendar_month
     lunar_month = abs(lunar_month_value)
     is_leap_month = lunar_month_value < 0
-    with lunar_day_col:
-      lunar_day = st.selectbox(
-          "農曆日期",
-          options=range(1, 31),
-          format_func=get_lunar_day_label,
-          key="lunar_lookup_day",
+    lunar_month_label = (
+        f"閏{month_cn[lunar_month - 1]}月"
+        if is_leap_month
+        else f"{month_cn[lunar_month - 1]}月"
+    )
+    lunar_month_solar_dates = get_lunar_month_solar_dates(
+        lunar_year, lunar_month_value
+    )
+    if not lunar_month_solar_dates:
+      raise ValueError("找不到所選農曆月份的國曆日期。")
+    default_lunar_day = (
+        today_lunar_day
+        if (
+            lunar_year == today_lunar_year
+            and lunar_month_value == today_lunar_month
+        )
+        else 1
+    )
+    if (
+        st.session_state.get("lunar_calendar_selected_day", 0)
+        not in range(1, len(lunar_month_solar_dates) + 1)
+    ):
+      st.session_state.lunar_calendar_selected_day = default_lunar_day
+    selected_lunar_day = st.session_state.lunar_calendar_selected_day
+    selected_solar_date = lunar_month_solar_dates[selected_lunar_day - 1]
+
+    date_heading, today_button = st.columns([4, 1])
+    with date_heading:
+      st.markdown(
+          f"<h2 style='text-align:center; margin-bottom:0.5rem'>"
+          f"農曆 {format_roc_year(lunar_year)} "
+          f"{lunar_month_label}{get_lunar_day_label(selected_lunar_day)}</h2>",
+          unsafe_allow_html=True,
       )
+    with today_button:
+      if st.button("📅 回到今天", use_container_width=True, key="lunar_today"):
+        st.session_state.lunar_calendar_roc_year = (
+            today_lunar_year - ROC_YEAR_OFFSET
+        )
+        st.session_state.lunar_calendar_month = today_lunar_month
+        st.session_state.lunar_calendar_selected_day = today_lunar_day
+        st.rerun()
+
+    st.session_state.setdefault("calendar_text_zoom", 1.0)
+    with st.container(key="lunar_calendar_controls"):
+      year_col, month_col = st.columns([1, 1])
+      with year_col:
+        st.number_input(
+            "選擇民國年份",
+            min_value=0,
+            max_value=MAX_CALENDAR_YEAR - ROC_YEAR_OFFSET,
+            step=1,
+            format="%d",
+            key="lunar_calendar_roc_year",
+            label_visibility="collapsed",
+        )
+        st.caption(format_roc_year(lunar_year))
+      with month_col:
+        st.selectbox(
+            "選擇農曆月份",
+            options=lunar_month_options,
+            format_func=lambda month: (
+                f"閏{month_cn[abs(month) - 1]}月"
+                if month < 0
+                else f"{month_cn[month - 1]}月"
+            ),
+            key="lunar_calendar_month",
+            label_visibility="collapsed",
+        )
+
+      zoom_out_col, zoom_in_col = st.columns([1, 1])
+      with zoom_out_col:
+        if st.button(
+            "A−",
+            key="lunar_calendar_zoom_out",
+            use_container_width=True,
+            disabled=st.session_state.calendar_text_zoom <= 0.7,
+        ):
+          st.session_state.calendar_text_zoom = max(
+              0.7, round(st.session_state.calendar_text_zoom - 0.2, 1)
+          )
+      with zoom_in_col:
+        if st.button(
+            "A+",
+            key="lunar_calendar_zoom_in",
+            use_container_width=True,
+            disabled=st.session_state.calendar_text_zoom >= 1.8,
+        ):
+          st.session_state.calendar_text_zoom = min(
+              1.8, round(st.session_state.calendar_text_zoom + 0.2, 1)
+          )
+      calendar_text_zoom = st.session_state.calendar_text_zoom
+      st.caption(f"文字大小：{round(calendar_text_zoom * 100)}%")
+
+    first_weekday = (lunar_month_solar_dates[0].weekday() + 1) % 7
+    calendar_cells = [0] * first_weekday + list(
+        range(1, len(lunar_month_solar_dates) + 1)
+    )
+    calendar_cells.extend([0] * ((-len(calendar_cells)) % 7))
+    lunar_month_weeks = [
+        calendar_cells[index:index + 7]
+        for index in range(0, len(calendar_cells), 7)
+    ]
+    with st.container(key="lunar_calendar_month_grid"):
+      weekdays = st.columns(7)
+      for column, weekday in zip(
+          weekdays, ["日", "一", "二", "三", "四", "五", "六"]
+      ):
+        column.markdown(
+            f"<div style='text-align:center;font-weight:bold'>{weekday}</div>",
+            unsafe_allow_html=True,
+        )
+
+      solar_terms_in_lunar_month = []
+      for week in lunar_month_weeks:
+        day_columns = st.columns(7)
+        for column, lunar_day in zip(day_columns, week):
+          if lunar_day == 0:
+            continue
+          solar_date = lunar_month_solar_dates[lunar_day - 1]
+          solar_day_obj = sxtwl.fromSolar(
+              solar_date.year, solar_date.month, solar_date.day
+          )
+          solar_term = get_solar_term(solar_day_obj)
+          if solar_term:
+            solar_terms_in_lunar_month.append(
+                f"{solar_date:%m月%d日} {solar_term}"
+            )
+          with column:
+            if st.button(
+                str(lunar_day),
+                key=(
+                    f"lunar-calendar-day-{lunar_year}-"
+                    f"{lunar_month_value}-{lunar_day}"
+                ),
+                type=(
+                    "primary"
+                    if lunar_day == selected_lunar_day
+                    else "secondary"
+                ),
+                use_container_width=True,
+            ):
+              st.session_state.lunar_calendar_selected_day = lunar_day
+              st.rerun()
+            st.markdown(
+                f"<div class='solar-date-label' style='text-align:center;"
+                f"font-size:0.75rem;line-height:1;margin-top:-0.25rem'>"
+                f"國曆 {solar_date.month}/{solar_date.day}</div>",
+                unsafe_allow_html=True,
+            )
+            if solar_term:
+              st.markdown(
+                  f"<div class='solar-term-label' style='text-align:center;"
+                  f"color:#16803c;font-size:0.65rem;line-height:1'>"
+                  f"{solar_term}</div>",
+                  unsafe_allow_html=True,
+              )
+            for event_label in calendar_events_by_date.get(solar_date, []):
+              st.markdown(
+                  f"<div class='event-label' style='text-align:center;"
+                  f"color:#d00;font-size:0.7rem;"
+                  f"line-height:1;white-space:nowrap;overflow:hidden;"
+                  f"text-overflow:clip'>{html.escape(event_label)}</div>",
+                  unsafe_allow_html=True,
+              )
+    st.caption(
+        f"本月節氣：{'、'.join(solar_terms_in_lunar_month) or '無'}"
+    )
+    selected_lunar_events = calendar_events_by_date.get(
+        selected_solar_date, []
+    )
+    if selected_lunar_events:
+      ticker_text = "  🏮 ✦  ".join(selected_lunar_events)
+      with st.container(key="lunar_calendar_event_ticker"):
+        st.markdown(
+            f"<div class='event-marquee-track'>"
+            f"<span>{html.escape(ticker_text)}</span>"
+            f"<span aria-hidden='true'>{html.escape(ticker_text)}</span>"
+            f"</div>",
+            unsafe_allow_html=True,
+        )
 
     has_lunar_birth_time = st.checkbox(
         "是否加入出生時辰換算？", key="lunar_has_birth_time"
@@ -1091,7 +1311,7 @@ if app_mode == "一、 萬年曆與個人提醒":
 
     try:
       day_obj = sxtwl.fromLunar(
-          lunar_year, lunar_month, lunar_day, is_leap_month
+          lunar_year, lunar_month, selected_lunar_day, is_leap_month
       )
       expected_lunar_month = -lunar_month if is_leap_month else lunar_month
       actual_lunar_date = (
@@ -1102,7 +1322,7 @@ if app_mode == "一、 萬年曆與個人提醒":
       if actual_lunar_date != (
           lunar_year,
           expected_lunar_month,
-          lunar_day,
+          selected_lunar_day,
       ):
         st.error("所選農曆日期不存在，請確認月份與日期。")
       else:
