@@ -301,6 +301,17 @@ def get_lunar_month_solar_dates(lunar_year, lunar_month_value):
   return solar_dates
 
 
+def select_solar_calendar_date(solar_date):
+  st.session_state.selected_solar_date = solar_date
+  st.session_state.calendar_roc_year = solar_date.year - ROC_YEAR_OFFSET
+  st.session_state.calendar_month = solar_date.month
+  st.session_state.calendar_day = solar_date.day
+
+
+def select_lunar_calendar_day(lunar_day):
+  st.session_state.lunar_calendar_selected_day = lunar_day
+
+
 def render_date_conversion(
     day_obj, selected_date, today, has_birth_time, birth_hour, results_key
 ):
@@ -709,6 +720,19 @@ if app_mode == "一、 萬年曆與個人提醒":
         "calendar_roc_year", selected_date.year - ROC_YEAR_OFFSET
     )
     st.session_state.setdefault("calendar_month", selected_date.month)
+    st.session_state.setdefault("calendar_day", selected_date.day)
+    calendar_year = solar_year_from_roc_year(
+        st.session_state.calendar_roc_year
+    )
+    calendar_month = st.session_state.calendar_month
+    days_in_month = calendar.monthrange(calendar_year, calendar_month)[1]
+    if st.session_state.calendar_day not in range(1, days_in_month + 1):
+      st.session_state.calendar_day = min(
+          max(st.session_state.calendar_day, 1), days_in_month
+      )
+    calendar_day = st.session_state.calendar_day
+    selected_date = date(calendar_year, calendar_month, calendar_day)
+    st.session_state.selected_solar_date = selected_date
     # 2 保存手機月曆與結果文字的縮放倍率
     st.session_state.setdefault("calendar_text_zoom", 1.0)
     # 3 跑馬燈提醒：選中宮中活動時，於月曆正下方顯示
@@ -725,11 +749,12 @@ if app_mode == "一、 萬年曆與個人提醒":
         st.session_state.selected_solar_date = today
         st.session_state.calendar_roc_year = today.year - ROC_YEAR_OFFSET
         st.session_state.calendar_month = today.month
+        st.session_state.calendar_day = today.day
         st.rerun()
 
     with st.container(key="calendar_controls"):
       # 3 直接輸入年份，避免長下拉清單佔版面且難以快速定位
-      year_col, month_col = st.columns([1, 1])
+      year_col, month_col, day_col = st.columns([1, 1, 1])
       with year_col:
         calendar_roc_year = st.number_input(
             "選擇民國年份",
@@ -751,6 +776,14 @@ if app_mode == "一、 萬年曆與個人提醒":
             options=available_months,
             format_func=lambda month: f"{month}月",
             key="calendar_month",
+            label_visibility="collapsed",
+        )
+      with day_col:
+        calendar_day = st.selectbox(
+            "選擇日期",
+            options=range(1, days_in_month + 1),
+            format_func=lambda day: f"{day}日",
+            key="calendar_day",
             label_visibility="collapsed",
         )
 
@@ -990,14 +1023,14 @@ if app_mode == "一、 萬年曆與個人提醒":
             )
           calendar_event_labels = calendar_events_by_date.get(solar_date, [])
           with column:
-            if st.button(
+            st.button(
                 str(day),
                 key=f"calendar-day-{calendar_year}-{calendar_month}-{day}",
                 type="primary" if solar_date == selected_date else "secondary",
                 use_container_width=True,
-            ):
-              st.session_state.selected_solar_date = solar_date
-              st.rerun()
+                on_click=select_solar_calendar_date,
+                args=(solar_date,),
+            )
             st.markdown(
                 f"<div class='lunar-label' style='text-align:center;"
                 f"font-size:0.75rem;line-height:1;margin-top:-0.25rem'>"
@@ -1111,11 +1144,6 @@ if app_mode == "一、 萬年曆與個人提醒":
     lunar_month_value = st.session_state.lunar_calendar_month
     lunar_month = abs(lunar_month_value)
     is_leap_month = lunar_month_value < 0
-    lunar_month_label = (
-        f"閏{month_cn[lunar_month - 1]}月"
-        if is_leap_month
-        else f"{month_cn[lunar_month - 1]}月"
-    )
     lunar_month_solar_dates = get_lunar_month_solar_dates(
         lunar_year, lunar_month_value
     )
@@ -1141,8 +1169,7 @@ if app_mode == "一、 萬年曆與個人提醒":
     with date_heading:
       st.markdown(
           f"<h2 style='text-align:center; margin-bottom:0.5rem'>"
-          f"農曆 {format_roc_year(lunar_year)} "
-          f"{lunar_month_label}{get_lunar_day_label(selected_lunar_day)}</h2>",
+          f"{format_solar_date(selected_solar_date)}</h2>",
           unsafe_allow_html=True,
       )
     with today_button:
@@ -1156,7 +1183,7 @@ if app_mode == "一、 萬年曆與個人提醒":
 
     st.session_state.setdefault("calendar_text_zoom", 1.0)
     with st.container(key="lunar_calendar_controls"):
-      year_col, month_col = st.columns([1, 1])
+      year_col, month_col, day_col = st.columns([1, 1, 1])
       with year_col:
         st.number_input(
             "選擇民國年份",
@@ -1178,6 +1205,14 @@ if app_mode == "一、 萬年曆與個人提醒":
                 else f"{month_cn[month - 1]}月"
             ),
             key="lunar_calendar_month",
+            label_visibility="collapsed",
+        )
+      with day_col:
+        st.selectbox(
+            "選擇農曆日期",
+            options=range(1, len(lunar_month_solar_dates) + 1),
+            format_func=lambda day: f"{get_lunar_day_label(day)}日",
+            key="lunar_calendar_selected_day",
             label_visibility="collapsed",
         )
 
@@ -1240,7 +1275,7 @@ if app_mode == "一、 萬年曆與個人提醒":
                 f"{solar_date:%m月%d日} {solar_term}"
             )
           with column:
-            if st.button(
+            st.button(
                 str(lunar_day),
                 key=(
                     f"lunar-calendar-day-{lunar_year}-"
@@ -1252,9 +1287,9 @@ if app_mode == "一、 萬年曆與個人提醒":
                     else "secondary"
                 ),
                 use_container_width=True,
-            ):
-              st.session_state.lunar_calendar_selected_day = lunar_day
-              st.rerun()
+                on_click=select_lunar_calendar_day,
+                args=(lunar_day,),
+            )
             st.markdown(
                 f"<div class='solar-date-label' style='text-align:center;"
                 f"font-size:0.75rem;line-height:1;margin-top:-0.25rem'>"
