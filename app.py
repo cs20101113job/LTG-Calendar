@@ -270,6 +270,125 @@ def get_solar_term(day_obj):
   return SOLAR_TERMS[day_obj.getJieQi()]
 
 
+def render_date_conversion(
+    day_obj, selected_date, today, has_birth_time, birth_hour, results_key
+):
+  lunar_year = day_obj.getLunarYear()
+  lunar_month = day_obj.getLunarMonth()
+  lunar_day = day_obj.getLunarDay()
+  zodiac_str = get_zodiac(lunar_year)
+
+  month_cn = [
+      "正",
+      "二",
+      "三",
+      "四",
+      "五",
+      "六",
+      "七",
+      "八",
+      "九",
+      "十",
+      "冬",
+      "臘",
+  ]
+  month_label = (
+      f"閏{month_cn[abs(lunar_month) - 1]}月"
+      if lunar_month < 0
+      else f"{month_cn[lunar_month - 1]}月"
+  )
+  lunar_str = (
+      f"農曆 {lunar_year}年 (肖{zodiac_str}) "
+      f"{month_label}{get_lunar_day_label(lunar_day)}"
+  )
+
+  year_gz = get_ganzhi(day_obj, "year")
+  month_gz = get_ganzhi(day_obj, "month")
+  day_gz = get_ganzhi(day_obj, "day")
+  y_gz = f"{TIANGAN[year_gz.tg]}{DIZHI[year_gz.dz]}年"
+  m_gz = f"{TIANGAN[month_gz.tg]}{DIZHI[month_gz.dz]}月"
+  d_gz = f"{TIANGAN[day_gz.tg]}{DIZHI[day_gz.dz]}日"
+  solar_term = get_solar_term(day_obj)
+  if selected_date > today:
+    actual_age = virtual_age = "尚未出生"
+  else:
+    actual_age = f"{calculate_age(selected_date, today)} 歲"
+    current_lunar_year = sxtwl.fromSolar(
+        today.year, today.month, today.day
+    ).getLunarYear()
+    virtual_age = f"{current_lunar_year - lunar_year + 1} 歲"
+
+  st.success("✨ 查詢結果對照：")
+  with st.container(key=results_key):
+    st.metric("國曆日期", format_solar_date(selected_date))
+    st.metric("農曆日期", lunar_str)
+    st.metric("農曆生肖", f"屬{zodiac_str}")
+    st.metric("天干地支", f"{y_gz} {m_gz} {d_gz}")
+    st.metric("實歲", actual_age)
+    st.metric("虛歲", virtual_age)
+    st.metric("二十四節氣", solar_term or "非節氣日")
+  st.caption(
+      "年齡以所選日期作為生日；實歲依國曆生日計算，"
+      "虛歲以農曆年為界，出生當年算一歲。"
+  )
+
+  if has_birth_time:
+    st.info(
+        f"🔮 生辰時辰轉換結果：**{get_shichen(birth_hour)}**（對應時間點："
+        f" {birth_hour:02d}:00）"
+    )
+
+
+def render_ganzhi_age_lookup(today, key_prefix=""):
+  st.markdown("---")
+  st.subheader("2. 輸入天干地支查詢年齡")
+  st.write("選擇出生年歲次的天干與地支，系統將自動推算近 120 年內對應的出生年份、生肖與年齡。")
+
+  key_prefix = f"{key_prefix}_" if key_prefix else ""
+  gz_col1, gz_col2 = st.columns(2)
+  with gz_col1:
+    selected_tg = st.selectbox(
+        "選擇天干", options=TIANGAN, key=f"{key_prefix}ganzhi_tg"
+    )
+  with gz_col2:
+    selected_dz = st.selectbox(
+        "選擇地支", options=DIZHI, key=f"{key_prefix}ganzhi_dz"
+    )
+
+  current_lunar_year = sxtwl.fromSolar(
+      today.year, today.month, today.day
+  ).getLunarYear()
+  current_year_gz = get_year_ganzhi_str(current_lunar_year)
+  matched_years = find_years_by_ganzhi(
+      selected_tg, selected_dz, current_lunar_year, max_age=120
+  )
+
+  if not matched_years:
+    st.warning(
+        f"⚠️ 「**{selected_tg}{selected_dz}年**」不屬於傳統六十甲子組合"
+        "（陽干配陽支、陰干配陰支），請重新選擇天干或地支。"
+    )
+  else:
+    st.success(
+        f"✨ 查詢歲次：**{selected_tg}{selected_dz}年**（肖{matched_years[0]['zodiac']}）"
+        f"｜目前農曆基準年為 **{current_year_gz}年（{format_roc_year(current_lunar_year)}）**"
+    )
+    for item in matched_years:
+      roc_label = (
+          f"民國{item['roc_year']}年"
+          if item["roc_year"] > 0
+          else f"民前{abs(item['roc_year']) + 1}年"
+      )
+      st.info(
+          f"📅 **{roc_label}（西元 {item['lunar_year']} 年）** — "
+          f"虛歲：**{item['virtual_age']} 歲** ｜ 實歲約：**{item['actual_age_range']}**"
+      )
+    st.caption(
+        "註：六十甲子每 60 年循環一次；虛歲依農曆年計算（出生當年算 1 歲），"
+        "實歲視當年度國曆生日是否已過而有 1 歲落差。"
+    )
+
+
 def get_shichen(hour):
   """根據24小時制判斷傳統十二時辰"""
   if hour == 23 or hour == 0:
@@ -545,11 +664,13 @@ if app_mode == "一、 萬年曆與個人提醒":
       " 日曆）。"
   )
 
-  tab1, tab2 = st.tabs(["🔍 日期與生辰反查", "⏰ 龍天宮行事曆與個人提醒設定"])
+  tab1, tab2, tab3 = st.tabs(
+      ["🔍 國曆查農曆", "🔍 農曆查國曆", "⏰ 龍天宮行事曆與個人提醒設定"]
+  )
+  today = date.today()
 
   with tab1:
-    st.subheader("1. 國曆 / 農曆 / 出生時辰轉換")
-    today = date.today()
+    st.subheader("1. 國曆日期查詢")
     if "selected_solar_date" not in st.session_state:
       st.session_state.selected_solar_date = today
     selected_date = st.session_state.selected_solar_date
@@ -758,20 +879,25 @@ if app_mode == "一、 萬年曆與個人提醒":
           }}
         }}
         @media (max-width: 768px) {{
-          .st-key-calendar_results [data-testid="stHorizontalBlock"] {{
+          .st-key-calendar_results [data-testid="stHorizontalBlock"],
+          .st-key-lunar_calendar_results [data-testid="stHorizontalBlock"] {{
             flex-wrap: wrap !important;
             gap: 0.25rem !important;
           }}
-          .st-key-calendar_results [data-testid="stColumn"] {{
+          .st-key-calendar_results [data-testid="stColumn"],
+          .st-key-lunar_calendar_results [data-testid="stColumn"] {{
             flex: 1 1 100% !important;
             width: 100% !important;
             min-width: 100% !important;
           }}
-          .st-key-calendar_results [data-testid="stMetricLabel"] {{
+          .st-key-calendar_results [data-testid="stMetricLabel"],
+          .st-key-lunar_calendar_results [data-testid="stMetricLabel"] {{
             font-size: {0.7 * calendar_text_zoom:.2f}rem !important;
           }}
           .st-key-calendar_results [data-testid="stMetricValue"],
-          .st-key-calendar_results [data-testid="stMetricValue"] p {{
+          .st-key-calendar_results [data-testid="stMetricValue"] p,
+          .st-key-lunar_calendar_results [data-testid="stMetricValue"],
+          .st-key-lunar_calendar_results [data-testid="stMetricValue"] p {{
             font-size: {0.85 * calendar_text_zoom:.2f}rem !important;
             line-height: {1.2 * calendar_text_zoom:.2f} !important;
             margin: 0 !important;
@@ -862,7 +988,9 @@ if app_mode == "一、 萬年曆與個人提醒":
             unsafe_allow_html=True,
         )
 
-    has_birth_time = st.checkbox("是否加入出生時辰換算？")
+    has_birth_time = st.checkbox(
+        "是否加入出生時辰換算？", key="solar_has_birth_time"
+    )
     birth_hour = 12
     if has_birth_time:
       birth_hour = st.number_input(
@@ -875,133 +1003,128 @@ if app_mode == "一、 萬年曆與個人提醒":
           help="請輸入 0 至 23，例如下午 3 點請輸入 15。",
       )
 
-    # 利用 sxtwl 庫進行曆法計算
     try:
       day_obj = sxtwl.fromSolar(
           selected_date.year, selected_date.month, selected_date.day
       )
-      lunar_year = day_obj.getLunarYear()
-      lunar_month = day_obj.getLunarMonth()
-      lunar_day = day_obj.getLunarDay()
-      # * 11191645 增加中國農曆生肖
-      zodiac_str = get_zodiac(lunar_year)
-
-      # 農曆月份字串處理（支援閏月）
-      month_cn = [
-          "正",
-          "二",
-          "三",
-          "四",
-          "五",
-          "六",
-          "七",
-          "八",
-          "九",
-          "十",
-          "冬",
-          "臘",
-      ]
-      m_str = (
-          f"閏{month_cn[abs(lunar_month)-1]}月"
-          if lunar_month < 0
-          else f"{month_cn[lunar_month-1]}月"
+      render_date_conversion(
+          day_obj,
+          selected_date,
+          today,
+          has_birth_time,
+          birth_hour,
+          results_key="calendar_results",
       )
-      d_str = get_lunar_day_label(lunar_day)
-      # * 11191645 增加中國農曆生肖
-      lunar_str = f"農曆 {lunar_year}年 (肖{zodiac_str}) {m_str}{d_str}"
-
-      # 天干地支 (年月日干支)
-      year_gz = get_ganzhi(day_obj, "year")
-      month_gz = get_ganzhi(day_obj, "month")
-      day_gz = get_ganzhi(day_obj, "day")
-      y_gz = f"{TIANGAN[year_gz.tg]}{DIZHI[year_gz.dz]}年"
-      m_gz = f"{TIANGAN[month_gz.tg]}{DIZHI[month_gz.dz]}月"
-      d_gz = f"{TIANGAN[day_gz.tg]}{DIZHI[day_gz.dz]}日"
-      solar_term = get_solar_term(day_obj)
-      if selected_date > today:
-        actual_age = virtual_age = "尚未出生"
-      else:
-        actual_age = f"{calculate_age(selected_date, today)} 歲"
-        current_lunar_year = sxtwl.fromSolar(
-            today.year, today.month, today.day
-        ).getLunarYear()
-        virtual_age = f"{current_lunar_year - lunar_year + 1} 歲"
-
-      st.success("✨ 查詢結果對照：")
-      with st.container(key="calendar_results"):
-        st.metric("國曆日期", format_solar_date(selected_date))
-        st.metric("農曆日期", lunar_str)
-        # * 11191645 增加中國農曆生肖
-        st.metric("農曆生肖", f"屬{zodiac_str}")
-        st.metric("天干地支", f"{y_gz} {m_gz} {d_gz}")
-        st.metric("實歲", actual_age)
-        st.metric("虛歲", virtual_age)
-        st.metric("二十四節氣", solar_term or "非節氣日")
-      st.caption(
-          "年齡以所選日期作為生日；實歲依國曆生日計算，"
-          "虛歲以農曆年為界，出生當年算一歲。"
-      )
-      #! 新增：提示手機可使用雙指縮放檢視內容
-      # 1 提示使用者可用雙指縮放
       st.caption("手機請使用 A−／A+ 按鈕調整文字大小。")
-
-      if has_birth_time:
-        st.info(
-            f"🔮 生辰時辰轉換結果：**{get_shichen(birth_hour)}**（對應時間點："
-            f" {birth_hour:02d}:00）"
-        )
-
     except Exception as e:
       st.error(f"日期計算發生錯誤：{e}")
 
-    # ==========================================
-    # 新增功能 1：輸入天干地支查詢年齡
-    # ==========================================
-    st.markdown("---")
-    st.subheader("2. 輸入天干地支查詢年齡")
-    st.write("選擇出生年歲次的天干與地支，系統將自動推算近 120 年內對應的出生年份、生肖與年齡。")
-
-    gz_col1, gz_col2 = st.columns(2)
-    with gz_col1:
-      selected_tg = st.selectbox("選擇天干", options=TIANGAN, key="ganzhi_tg")
-    with gz_col2:
-      selected_dz = st.selectbox("選擇地支", options=DIZHI, key="ganzhi_dz")
-
-    current_lunar_year = sxtwl.fromSolar(
-        today.year, today.month, today.day
-    ).getLunarYear()
-    current_year_gz = get_year_ganzhi_str(current_lunar_year)
-
-    matched_years = find_years_by_ganzhi(
-        selected_tg, selected_dz, current_lunar_year, max_age=120
-    )
-
-    if not matched_years:
-      st.warning(
-          f"⚠️ 「**{selected_tg}{selected_dz}年**」不屬於傳統六十甲子組合"
-          "（陽干配陽支、陰干配陰支），請重新選擇天干或地支。"
-      )
-    else:
-      st.success(
-          f"✨ 查詢歲次：**{selected_tg}{selected_dz}年**（肖{matched_years[0]['zodiac']}）"
-          f"｜目前農曆基準年為 **{current_year_gz}年（{format_roc_year(current_lunar_year)}）**"
-      )
-      for item in matched_years:
-        roc_label = (
-            f"民國{item['roc_year']}年"
-            if item["roc_year"] > 0
-            else f"民前{abs(item['roc_year']) + 1}年"
-        )
-        st.info(
-            f"📅 **{roc_label}（西元 {item['lunar_year']} 年）** — "
-            f"虛歲：**{item['virtual_age']} 歲** ｜ 實歲約：**{item['actual_age_range']}**"
-        )
-      st.caption(
-          "註：六十甲子每 60 年循環一次；虛歲依農曆年計算（出生當年算 1 歲），"
-          "實歲視當年度國曆生日是否已過而有 1 歲落差。"
-      )
+    render_ganzhi_age_lookup(today)
 
   with tab2:
+    st.subheader("1. 農曆日期查詢")
+    lunar_year_col, lunar_month_col, lunar_day_col = st.columns(3)
+    with lunar_year_col:
+      lunar_year = st.number_input(
+          "農曆年份（西元）",
+          min_value=1911,
+          max_value=MAX_CALENDAR_YEAR,
+          value=today.year,
+          step=1,
+          format="%d",
+          key="lunar_lookup_year",
+      )
+    run_month = sxtwl.getRunMonth(lunar_year)
+    lunar_month_options = list(range(1, 13))
+    if run_month:
+      lunar_month_options.insert(run_month, -run_month)
+    month_cn = [
+        "正",
+        "二",
+        "三",
+        "四",
+        "五",
+        "六",
+        "七",
+        "八",
+        "九",
+        "十",
+        "冬",
+        "臘",
+    ]
+    with lunar_month_col:
+      lunar_month_value = st.selectbox(
+          "農曆月份",
+          options=lunar_month_options,
+          format_func=lambda month: (
+              f"閏{month_cn[abs(month) - 1]}月"
+              if month < 0
+              else f"{month_cn[month - 1]}月"
+          ),
+          key="lunar_lookup_month",
+      )
+    lunar_month = abs(lunar_month_value)
+    is_leap_month = lunar_month_value < 0
+    with lunar_day_col:
+      lunar_day = st.selectbox(
+          "農曆日期",
+          options=range(1, 31),
+          format_func=get_lunar_day_label,
+          key="lunar_lookup_day",
+      )
+
+    has_lunar_birth_time = st.checkbox(
+        "是否加入出生時辰換算？", key="lunar_has_birth_time"
+    )
+    lunar_birth_hour = 12
+    if has_lunar_birth_time:
+      lunar_birth_hour = st.number_input(
+          "輸入出生小時（24小時制）",
+          min_value=0,
+          max_value=23,
+          value=12,
+          step=1,
+          format="%d",
+          help="請輸入 0 至 23，例如下午 3 點請輸入 15。",
+          key="lunar_birth_hour",
+      )
+
+    try:
+      day_obj = sxtwl.fromLunar(
+          lunar_year, lunar_month, lunar_day, is_leap_month
+      )
+      expected_lunar_month = -lunar_month if is_leap_month else lunar_month
+      actual_lunar_date = (
+          day_obj.getLunarYear(),
+          day_obj.getLunarMonth(),
+          day_obj.getLunarDay(),
+      )
+      if actual_lunar_date != (
+          lunar_year,
+          expected_lunar_month,
+          lunar_day,
+      ):
+        st.error("所選農曆日期不存在，請確認月份與日期。")
+      else:
+        solar_date = date(
+            day_obj.getSolarYear(),
+            day_obj.getSolarMonth(),
+            day_obj.getSolarDay(),
+        )
+        render_date_conversion(
+            day_obj,
+            solar_date,
+            today,
+            has_lunar_birth_time,
+            lunar_birth_hour,
+            results_key="lunar_calendar_results",
+        )
+    except Exception as e:
+      st.error(f"日期計算發生錯誤：{e}")
+
+    render_ganzhi_age_lookup(today, key_prefix="lunar")
+
+  with tab3:
     st.subheader("2. 龍天宮行事曆與個人提醒設定")
     st.write(
         "您可以檢視龍天宮年度行事曆，並透過下方工具產生 **Google 日曆提醒檔"
